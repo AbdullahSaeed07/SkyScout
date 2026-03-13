@@ -1,0 +1,972 @@
+/* ═══════════════════════════════════════════════════════════════
+   AETHER WEATHER  ·  style.css
+   Glassmorphism UI + Dynamic Weather Scene animations
+═══════════════════════════════════════════════════════════════ */
+
+/* ─────────────────────────────────────────────────────────────
+   1. RESET
+───────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   2. DESIGN TOKENS
+───────────────────────────────────────────────────────────── */
+:root {
+  /* Typography */
+  --ff-display : 'Syne', sans-serif;
+  --ff-body    : 'DM Sans', sans-serif;
+
+  /* Glassmorphism */
+  --g-bg        : rgba(255, 255, 255, 0.07);
+  --g-bg-heavy  : rgba(255, 255, 255, 0.11);
+  --g-border    : rgba(255, 255, 255, 0.13);
+  --g-blur      : blur(24px) saturate(180%);
+  --g-shadow    : 0 8px 40px rgba(0, 0, 0, 0.28);
+
+  /* Text hierarchy */
+  --t-hi  : rgba(255, 255, 255, 0.96);
+  --t-mid : rgba(255, 255, 255, 0.58);
+  --t-lo  : rgba(255, 255, 255, 0.34);
+
+  /* Border-radius scale */
+  --r-xl : 29px;
+  --r-lg : 20px;
+  --r-md : 14px;
+  --r-sm :  9px;
+
+  /* Sky gradient palette (applied by JS per weather mode) */
+  --sky-day   : linear-gradient(145deg, #1565c0 0%, #1e88e5 38%, #64b5f6 78%, #a5d8f8 100%);
+  --sky-night : linear-gradient(145deg, #020a14 0%, #061428 45%, #0a2040 100%);
+  --sky-cloud : linear-gradient(145deg, #374858 0%, #4e6070 40%, #7a8e9a 100%);
+  --sky-rain  : linear-gradient(145deg, #141e2c 0%, #243040 50%, #34485a 100%);
+  --sky-snow  : linear-gradient(145deg, #c4d4e2 0%, #d8e8f0 50%, #ecf4f8 100%);
+  --sky-fog   : linear-gradient(145deg, #7a8a96 0%, #9aaab6 50%, #b8c8d4 100%);
+  --sky-storm : linear-gradient(145deg, #0a1018 0%, #141e2c 50%, #1c2a3a 100%);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   3. BASE
+───────────────────────────────────────────────────────────── */
+html {
+  height: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100%;
+  font-family: var(--ff-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: #020a14; /* visible during font load flash */
+}
+
+/* ─────────────────────────────────────────────────────────────
+   4. APP SHELL  — full-page background host
+───────────────────────────────────────────────────────────── */
+#app-shell {
+  min-height: 100vh;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;          /* creates stacking context: scene(1) < ui(10) */
+  background: var(--sky-day);
+  /* 2 s ease transition between weather scenes */
+  transition: background 2s ease;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   5. SCENE STAGE  — fixed, pointer-events-none particle layer
+      z-index: 1  →  always behind scroll-wrap (z-index: 10)
+───────────────────────────────────────────────────────────── */
+#scene-stage {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;                  /* scene layer — below UI (z:10) */
+  overflow: hidden;
+}
+
+/* Subtle film-grain overlay via SVG feTurbulence */
+#scene-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   6. SCROLL WRAPPER  — UI layer, always above scene stage
+      position: relative + z-index: 10 keeps all cards and
+      buttons in front of every scene particle.
+───────────────────────────────────────────────────────────── */
+.scroll-wrap {
+  position: relative;
+  z-index: 10;                 /* UI layer — above scene-stage (z:1) */
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1rem 1rem 2.5rem;
+  gap: .75rem;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   7. GLASSMORPHISM UTILITIES
+───────────────────────────────────────────────────────────── */
+.glass {
+  background: var(--g-bg);
+  backdrop-filter: var(--g-blur);
+  -webkit-backdrop-filter: var(--g-blur);
+  border: 1px solid var(--g-border);
+  box-shadow: var(--g-shadow);
+}
+
+.glass-heavy {
+  background: var(--g-bg-heavy);
+  backdrop-filter: var(--g-blur);
+  -webkit-backdrop-filter: var(--g-blur);
+  border: 1px solid var(--g-border);
+  box-shadow: var(--g-shadow);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   8. LAYOUT HELPERS
+───────────────────────────────────────────────────────────── */
+.wrap {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3rem; /* Reduced from 2.5rem or 3rem */
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: .85rem;
+}
+@media (min-width: 700px) {
+  .two-col { grid-template-columns: 1fr 1fr; }
+}
+
+/* ── Main grid: sidebar + primary ──────────────────────────── */
+.main-layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 1rem;
+  align-items: start; /* sidebar stays at top when content scrolls */
+}
+
+/* Stack vertically on narrow screens; sidebar moves below content */
+@media (max-width: 860px) {
+  .main-layout {
+    grid-template-columns: 1fr;
+  }
+  .saved-sidebar {
+    order: 2; /* push sidebar below weather content on mobile */
+  }
+  .content-primary {
+    order: 1;
+  }
+}
+
+/* content-primary stacks its own children vertically */
+.content-primary {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  min-width: 0; /* prevent blowout inside grid */
+}
+
+/* ── Saved Cities Sidebar ───────────────────────────────────── */
+.saved-sidebar {
+  border-radius: var(--r-xl);
+  padding: 1.25rem 1.1rem 1.1rem;
+  position: sticky;
+  top: 1.5rem;          /* sticks while content scrolls */
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.15) transparent;
+}
+.saved-sidebar::-webkit-scrollbar       { width: 4px; }
+.saved-sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 4px; }
+
+.saved-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: .9rem;
+}
+
+.saved-sidebar-title {
+  font-family: var(--ff-display);
+  font-weight: 700;
+  font-size: .72rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--t-lo);
+}
+
+.saved-count {
+  font-family: var(--ff-display);
+  font-size: .7rem;
+  font-weight: 700;
+  color: var(--t-lo);
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 100px;
+  padding: .1rem .5rem;
+  min-width: 1.4rem;
+  text-align: center;
+  /* hidden when empty — JS toggles visibility */
+}
+.saved-count:empty { display: none; }
+
+.saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: .55rem;
+}
+
+.saved-empty {
+  font-size: .78rem;
+  font-weight: 300;
+  color: var(--t-lo);
+  line-height: 1.5;
+  padding: .5rem .25rem;
+}
+.saved-empty strong { color: var(--t-mid); font-weight: 500; }
+
+/* Individual saved city card */
+.saved-item {
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: var(--r-md);
+  padding: .75rem .85rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  transition: background .18s, border-color .18s, transform .12s;
+  /* JS sets data-city on this element */
+}
+.saved-item:hover {
+  background: rgba(255,255,255,.14);
+  border-color: rgba(255,255,255,.18);
+  transform: translateX(2px);
+}
+.saved-item.active {
+  background: rgba(255,255,255,.16);
+  border-color: rgba(255,255,255,.25);
+}
+
+.saved-item-info { flex: 1; min-width: 0; }
+
+.saved-item-name {
+  font-family: var(--ff-display);
+  font-weight: 600;
+  font-size: .85rem;
+  color: var(--t-hi);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.saved-item-country {
+  font-size: .68rem;
+  font-weight: 300;
+  color: var(--t-mid);
+  margin-top: .1rem;
+  letter-spacing: .04em;
+}
+
+/* Small delete button inside saved item */
+.saved-del-btn {
+  flex-shrink: 0;
+  background: none;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .65rem;
+  color: var(--t-lo);
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+  line-height: 1;
+}
+.saved-del-btn:hover {
+  background: rgba(255,80,80,.25);
+  border-color: rgba(255,100,100,.35);
+  color: rgba(255,180,180,.9);
+}
+
+/* ── Save City button (inside hero card) ────────────────────── */
+.save-city-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  background: rgba(255,255,255,.07);
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 100px;
+  padding: .3rem .85rem;
+  font-family: var(--ff-body);
+  font-size: .78rem;
+  font-weight: 500;
+  color: var(--t-mid);
+  cursor: pointer;
+  transition: background .18s, border-color .18s, color .18s, transform .12s;
+  margin-left: .5rem;
+  vertical-align: middle;
+}
+.save-city-btn:hover {
+  background: rgba(255,255,255,.15);
+  border-color: rgba(255,255,255,.25);
+  color: var(--t-hi);
+  transform: translateY(-1px);
+}
+.save-city-btn.saved {
+  background: rgba(255,220,60,.12);
+  border-color: rgba(255,220,60,.3);
+  color: rgba(255,230,100,.9);
+}
+.save-city-btn.saved:hover {
+  background: rgba(255,80,80,.15);
+  border-color: rgba(255,100,100,.3);
+  color: rgba(255,180,180,.9);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   9. TOP BAR & SEARCH
+───────────────────────────────────────────────────────────── */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.brand {
+  font-family: var(--ff-display);
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--t-hi);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.brand em {
+  font-style: normal;
+  font-weight: 400;
+  opacity: .45;
+}
+
+.search-row {
+  display: flex;
+  flex: 1;
+  gap: .6rem;
+  max-width: 500px;
+}
+
+.s-input {
+  flex: 1;
+  min-width: 0; /* prevent overflow on mobile */
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--g-border);
+  border-radius: var(--r-sm);
+  padding: .6rem 1rem;
+  font-family: var(--ff-body);
+  font-size: .85rem;
+  color: var(--t-hi);
+  outline: none;
+  transition: border-color .2s, box-shadow .2s;
+  /* reset browser search-input clear button styling */
+  -webkit-appearance: none;
+}
+.s-input::placeholder { color: var(--t-lo); }
+.s-input:focus {
+  border-color: rgba(255, 255, 255, .28);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .06);
+}
+
+.s-btn {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, .14);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--g-border);
+  border-radius: var(--r-sm);
+  padding: .6rem 1rem;
+  font-family: var(--ff-display);
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--t-hi);
+  cursor: pointer;
+  transition: background .18s, transform .12s, box-shadow .18s;
+  white-space: nowrap;
+}
+.s-btn:hover {
+  background: rgba(255, 255, 255, .22);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(0,0,0,.22);
+}
+.s-btn:active  { transform: translateY(0); }
+.s-btn:focus-visible {
+  outline: 2px solid rgba(255,255,255,.5);
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   10. HERO  — current weather card
+───────────────────────────────────────────────────────────── */
+.hero-card {
+  border-radius: var(--r-xl);
+  padding: 1rem;          /* consistent 24 px all sides */
+  position: relative;
+  overflow: hidden;
+}
+
+/* Desktop: cap hero height so it never consumes more than half the viewport */
+@media (min-width: 750px) {
+  .hero-card {
+    max-height: 35vh;
+    overflow: hidden;
+  }
+}
+
+/* inner highlight shimmer */
+.hero-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .055) 0%, transparent 55%);
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.hero-upper {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.loc-name {
+  font-family: var(--ff-display);
+  font-weight: 700;
+  font-size: clamp(1.1rem, 2.8vw, 1.55rem);
+  color: var(--t-hi);
+  line-height: 1.1;
+}
+
+.loc-meta {
+  font-size: .74rem;
+  font-weight: 300;
+  color: var(--t-mid);
+  margin-top: .2rem;
+  letter-spacing: .04em;
+}
+
+.wx-icon {
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  line-height: 1;
+  filter: drop-shadow(0 4px 18px rgba(0,0,0,.35));
+  flex-shrink: 0;
+}
+
+.temp-row {
+  display: flex;
+  align-items: baseline;
+  gap: .15rem;
+  margin-top: .75rem;
+}
+
+.temp-big {
+  font-family: var(--ff-display);
+  font-weight: 600;
+  font-size: clamp(3rem, 12vw, 5.5rem);   /* spec: clamp(3rem, 12vw, 5.5rem) */
+  color: var(--t-hi);
+  line-height: .9;
+  letter-spacing: -.04em;
+}
+
+.temp-unit {
+  font-family: var(--ff-display);
+  font-weight: 400;
+  font-size: clamp(1rem, 2.5vw, 1.75rem);
+  color: var(--t-mid);
+  margin-top: .3rem;
+  align-self: flex-start;
+}
+
+.condition-txt {
+  margin-top: .3rem;
+  font-size: .86rem;
+  font-style: italic;
+  font-weight: 300;
+  color: var(--t-mid);
+  letter-spacing: .03em;
+}
+
+/* pill row (feels-like, humidity, wind, etc.) */
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-top: .75rem;
+}
+
+.pill {
+  background: rgba(255, 255, 255, .09);
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 100px;
+  padding: .22rem .65rem;
+  font-size: .72rem;
+  font-weight: 500;
+  color: var(--t-mid);
+  display: flex;
+  align-items: center;
+  gap: .28rem;
+}
+.pill span {
+  color: var(--t-hi);
+  font-weight: 600;
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   11. SECTION LABEL
+───────────────────────────────────────────────────────────── */
+.section-label {
+  font-family: var(--ff-display);
+  font-size: .65rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--t-lo);
+  padding: 0;
+  margin-top: .1rem;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   12. HOURLY FORECAST
+───────────────────────────────────────────────────────────── */
+.hourly-card {
+  border-radius: var(--r-xl);
+  padding: 1rem 1rem .9rem;
+  overflow: hidden;
+}
+
+.hourly-scroll {
+  display: flex;
+  gap: .45rem;
+  overflow-x: auto;
+  padding-bottom: .4rem;
+  margin-top: .65rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.hourly-scroll::-webkit-scrollbar { display: none; }
+
+.hour-item {
+  flex: 0 0 auto;
+  width: 60px;
+  background: rgba(255, 255, 255, .07);
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: var(--r-md);
+  padding: .6rem .4rem .55rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .35rem;
+  transition: background .18s;
+  cursor: default;
+}
+.hour-item:hover { background: rgba(255, 255, 255, .13); }
+.hour-item.now {
+  background: rgba(255, 255, 255, .17);
+  border-color: rgba(255, 255, 255, .25);
+}
+
+.hour-time {
+  font-size: .62rem;
+  font-weight: 600;
+  letter-spacing: .05em;
+  color: var(--t-mid);
+  text-transform: uppercase;
+}
+.hour-item.now .hour-time { color: var(--t-hi); }
+
+.hour-icon { font-size: 1.25rem; line-height: 1; }
+
+.hour-temp {
+  font-family: var(--ff-display);
+  font-weight: 700;
+  font-size: .9rem;
+  color: var(--t-hi);
+}
+
+.hour-rain {
+  font-size: .6rem;
+  color: rgba(150, 200, 255, .75);
+  font-weight: 400;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   13. 7-DAY FORECAST
+───────────────────────────────────────────────────────────── */
+.week-card {
+  border-radius: var(--r-xl);
+  padding: 1rem 1.25rem .9rem;
+}
+
+.day-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: .65rem;
+}
+
+.day-row {
+  display: grid;
+  grid-template-columns: 1fr 2rem 1fr minmax(80px, 1fr);
+  align-items: center;
+  gap: .6rem;
+  padding: .55rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
+}
+.day-row:last-child { border-bottom: none; }
+
+.day-name {
+  font-family: var(--ff-display);
+  font-weight: 600;
+  font-size: .88rem;
+  color: var(--t-hi);
+}
+.day-name.today { color: rgba(150, 210, 255, .9); }
+
+.day-icon { font-size: 1.4rem; text-align: center; }
+
+.day-desc {
+  font-size: .78rem;
+  font-weight: 300;
+  color: var(--t-mid);
+}
+
+.day-temps {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  justify-content: flex-end;
+}
+
+.day-hi {
+  font-family: var(--ff-display);
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--t-hi);
+}
+
+.day-lo {
+  font-family: var(--ff-display);
+  font-weight: 400;
+  font-size: .9rem;
+  color: var(--t-mid);
+}
+
+/* Temperature range bar (visible ≥ 540 px) */
+.temp-bar-wrap { display: none; }
+
+@media (min-width: 540px) {
+  .day-row {
+    grid-template-columns: 100px 2rem 1fr 1fr 100px;
+  }
+  .temp-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+  }
+  .temp-bar-track {
+    flex: 1;
+    height: 4px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, .1);
+    position: relative;
+    overflow: hidden;
+    min-width: 60px;
+  }
+  .temp-bar-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 4px;
+    background: linear-gradient(to right, #64b5f6, #ffb74d);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   14. MINI DETAIL CARDS  (sunrise, sunset, visibility, rain %)
+───────────────────────────────────────────────────────────── */
+.mini-card {
+  border-radius: var(--r-lg);
+  padding: .9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+}
+
+.mini-lbl {
+  font-size: .64rem;
+  font-weight: 500;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--t-lo);
+}
+
+.mini-val {
+  font-family: var(--ff-display);
+  font-weight: 700;
+  font-size: 1.45rem;
+  color: var(--t-hi);
+  line-height: 1;
+}
+
+.mini-val .mini-unit {
+  font-size: .85rem;
+  font-weight: 400;
+}
+
+.mini-sub {
+  font-size: .68rem;
+  color: var(--t-mid);
+  font-weight: 300;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   15. STATUS CARD  (loading / error / welcome)
+───────────────────────────────────────────────────────────── */
+.status-card {
+  border-radius: var(--r-xl);
+  padding: 1.5rem;          /* 24 px — matches hero card */
+  text-align: center;
+  color: var(--t-mid);
+}
+
+.status-ico {
+  font-size: 2.25rem;
+  margin-bottom: .65rem;
+  line-height: 1;
+}
+
+.status-card p {
+  font-size: 1rem;
+  font-weight: 300;
+  max-width: 340px;
+  margin: 0 auto;
+  line-height: 1.6;
+}
+
+.status-card strong {
+  color: var(--t-hi);
+  font-weight: 600;
+}
+
+/* Spinner */
+.loader {
+  width: 38px;
+  height: 38px;
+  border: 3px solid rgba(255, 255, 255, .1);
+  border-top-color: rgba(255, 255, 255, .7);
+  border-radius: 50%;
+  animation: spin .75s linear infinite;
+  margin: 0 auto 1.25rem;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   16. FOOTER
+───────────────────────────────────────────────────────────── */
+.app-footer {
+  text-align: center;
+  font-size: .7rem;
+  font-weight: 300;
+  color: var(--t-lo);
+  letter-spacing: .06em;
+  margin-top: .5rem;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   17. SNOW LIGHT-MODE OVERRIDE
+       Applied by JS as a class on #app-shell
+───────────────────────────────────────────────────────────── */
+.snow-mode {
+  --t-hi       : rgba(15,  30,  55,  0.95);
+  --t-mid      : rgba(20,  40,  70,  0.60);
+  --t-lo       : rgba(20,  40,  70,  0.38);
+  --g-bg       : rgba(255, 255, 255, 0.38);
+  --g-bg-heavy : rgba(255, 255, 255, 0.50);
+  --g-border   : rgba(255, 255, 255, 0.60);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   18. LIGHTNING OVERLAY ELEMENT
+       Injected by JS; uses --li CSS var for random timing
+───────────────────────────────────────────────────────────── */
+.lightning-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 1);
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  /* duration is set inline per-element by JS */
+  animation: lightFlash var(--li, 8s) ease-in-out infinite;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   KEYFRAMES  — all weather scene animations
+═══════════════════════════════════════════════════════════════ */
+
+/* ── Utility ── */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Clear / Day: sun pulse ── */
+@keyframes sunPulse {
+  0%,  100% { transform: scale(1);    opacity: .88; }
+  50%        { transform: scale(1.07); opacity: 1;   }
+}
+
+/* Optional: slow rays rotation (not currently applied, available) */
+@keyframes sunRaysRotate {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* ── Clear / Night: moon glow ── */
+@keyframes moonGlow {
+  0%,  100% {
+    box-shadow:
+      0 0 40px 18px rgba(180, 210, 255, .22),
+      0 0 90px 45px rgba(160, 195, 255, .10);
+  }
+  50% {
+    box-shadow:
+      0 0 65px 28px rgba(180, 210, 255, .32),
+      0 0 130px 65px rgba(160, 195, 255, .16);
+  }
+}
+
+/* ── Clear / Night: star twinkle ──
+   Stars use CSS custom properties --tw-hi / --tw-lo set inline */
+@keyframes twinkle {
+  0%,  100% { opacity: var(--tw-hi, .9); transform: scale(1);  }
+  50%        { opacity: var(--tw-lo, .1); transform: scale(.5); }
+}
+
+/* ── Cloudy: 5 independent parallax drifts (slowest → fastest) ── */
+@keyframes cDrift1 {
+  from { transform: translate3d(0,       0, 0); }
+  to   { transform: translate3d(-130vw,  0, 0); }
+}
+@keyframes cDrift2 {
+  from { transform: translate3d(0,       0, 0); }
+  to   { transform: translate3d(-115vw,  0, 0); }
+}
+@keyframes cDrift3 {
+  from { transform: translate3d(0,      0, 0); }
+  to   { transform: translate3d(-105vw, 0, 0); }
+}
+@keyframes cDrift4 {
+  from { transform: translate3d(0,     0, 0); }
+  to   { transform: translate3d(-95vw, 0, 0); }
+}
+@keyframes cDrift5 {
+  from { transform: translate3d(0,     0, 0); }
+  to   { transform: translate3d(-85vw, 0, 0); }
+}
+
+/* ── Rain: tilted vertical streaks ──
+   --rd = horizontal wind drift (set inline) */
+@keyframes rainFall {
+  from {
+    transform: translate3d(0, -8vh, 0) skewX(-10deg);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(var(--rd, -40px), 112vh, 0) skewX(-10deg);
+    opacity: .45;
+  }
+}
+
+/* ── Thunderstorm: lightning flash (~50 ms bright spike) ──
+   Two-flash burst keeps it organic; gap to 100% = quiet period */
+@keyframes lightFlash {
+  0%    { opacity: 0; }
+  0.4%  { opacity: .95; }   /* ~50 ms bright at 8 s interval */
+  0.8%  { opacity: 0; }
+  1.3%  { opacity: .75; }   /* second weaker pulse */
+  1.8%  { opacity: 0; }
+  100%  { opacity: 0; }
+}
+
+/* ── Snow: sway + slow vertical fall ──
+   --sw = horizontal sway amount (set inline, alternated ±) */
+@keyframes snowFall {
+  0%  {
+    transform: translate3d(0, -5vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8%  { opacity: 1; }
+  50% {
+    transform: translate3d(var(--sw, 25px), 52vh, 0) rotate(180deg);
+  }
+  92% { opacity: .8; }
+  100% {
+    transform: translate3d(0, 108vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+/* ── Fog/Mist: slow horizontal drifts ──
+   --fo = base opacity (set inline) */
+@keyframes fogL {
+  0%   {
+    transform: translate3d(-18%, 0, 0);
+    opacity: var(--fo, .13);
+  }
+  50%  { opacity: calc(var(--fo, .13) * 1.6); }
+  100% {
+    transform: translate3d(8%, 0, 0);
+    opacity: var(--fo, .13);
+  }
+}
+@keyframes fogR {
+  0%   {
+    transform: translate3d(8%, 0, 0);
+    opacity: var(--fo, .10);
+  }
+  50%  { opacity: calc(var(--fo, .10) * 1.5); }
+  100% {
+    transform: translate3d(-18%, 0, 0);
+    opacity: var(--fo, .10);
+  }
+}
